@@ -200,6 +200,81 @@ ns.items, ns.selected = {}, nil; BAG = { { id = 210, guid = "de", left = "1 hour
 CLICK("Disenchant"); WAIT(0.5); CLICK("Sure? DE:"); OPENTRADE(RAID[6]); WAIT(1); eq(TRADE[1].guid, "de"); ENDTRADE(true); eq(#ns.db.held, 0)
 SlashCmdList.GOODLOOT("de"); assert(MENU["Dup One"])
 
+-- Settings: the defaults are the old rules
+eq(ns.db.seconds, 20); eq(ns.db.offSpec, 99); eq(ns.db.reservePlus, true)
+CLICK("Settings"); local set = ns.UI.settings
+local function press(c) c.scripts.OnClick(c, "LeftButton") end
+eq(set.slider.value, 20); eq(set.off99.checked, true); eq(set.off50.checked, false); eq(set.reserve.checked, true)
+set.slider:SetValue(45, true); eq(ns.db.seconds, 45); eq(set.time.text, "45 seconds")
+SlashCmdList.GOODLOOT("time 22"); eq(set.slider.value, 22); eq(ns.db.seconds, 22)
+-- Off spec as /roll 50; a change during a roll waits for the next one
+press(set.off50); eq(set.off50.checked, true); eq(set.off99.checked, false)
+ns.ResetPlusOnes(); ns.items, ns.selected = {}, nil
+open("set1", { id = 106 }); clear(); CLICK("Start roll"); assert(sent("/roll 50 for off spec (22 sec)"))
+press(set.off99); roll("Ada Vale", 40, 1, 50); roll("Dup Two", 90, 1, 99)
+eq(ns.selected.rolls["ada vale"].kind, "OS"); eq(ns.selected.rolls["dup two"].kind, "?")
+CLICK("Close rolls"); WAIT(2); eq(ns.Leader(ns.selected).name, "Ada Vale")
+CLICK("Roll again"); assert(sent("/roll 99 for off spec")); roll("Dup Two", 90, 1, 99); eq(ns.selected.rolls["dup two"].kind, "OS")
+CLICK("Close rolls"); WAIT(2); EVENT("LOOT_CLOSED")
+-- Reserves that cost no +1; main spec still does, and the choice survives a reload
+press(set.reserve); eq(set.reserve.checked, false); ns.InitDB(); eq(ns.db.reservePlus, false); eq(ns.db.seconds, 22)
+ns.items, ns.selected = {}, nil; open("set2", { id = 102 }); clear(); award(); EVENT("LOOT_SLOT_CLEARED", 1)
+assert(sent("goes to Ada Vale (soft reserve)")); eq(ns.PlusOnes("ada vale"), 0)
+msRoll({ ["Ada Vale"] = { 50, 100 } }); award(); EVENT("LOOT_SLOT_CLEARED", 1); eq(ns.PlusOnes("ada vale"), 1)
+press(set.reserve); eq(ns.db.reservePlus, true); EVENT("LOOT_CLOSED")
+
+-- The roll window: an open roll shows it to everyone, you included
+ns.items, ns.selected = {}, nil; open("pop1", { id = 106 }); ADDON = {}; CLICK("Start roll")
+local pop = ns.UI.popup
+eq(ADDON[1], "S;22;99;O;1;" .. LINK(106)); eq(#ADDON, 1); eq(pop.shown, true); eq(pop.greed.shown, true); eq(pop.bar.value, 22)
+press(pop.need); eq(ROLLED[1], "1-100"); eq(pop.shown, false)
+CLICK("Close rolls"); eq(ADDON[2], "C"); WAIT(2); CLICK("Roll again"); press(pop.greed); eq(ROLLED[2], "1-99")
+CLICK("Close rolls"); WAIT(2); CLICK("Roll again"); press(pop.pass); eq(#ROLLED, 2); eq(pop.shown, false)
+CLICK("Close rolls"); WAIT(2); CLICK("Roll again"); eq(pop.shown, true); CLICK("Close rolls"); eq(pop.shown, false, "closes with the rolls"); WAIT(2)
+-- A tie goes only to the tied players
+CLICK("Roll again"); roll("Setback Dehaan", 9); roll("Dup Two", 9); CLICK("Close rolls"); WAIT(2); ADDON = {}
+CLICK("Roll off the tie"); eq(ADDON[1]:sub(1, 8), "S;22;99;"); assert(ADDON[2]:find("Setback Dehaan,", 1, true)); eq(pop.shown, true); eq(pop.greed.shown, false)
+CLICK("Close rolls"); WAIT(2)
+-- Reserved by others: not for you
+open("pop2", { id = 100 }); CLICK("Start roll"); eq(pop.shown, false); CLICK("Close rolls"); WAIT(2); EVENT("LOOT_CLOSED")
+-- 40 reservers fit in a few messages
+ADDON = {}; ns.SendRollStart(ns.items[1], "R", ns.Roster()); assert(#ADDON >= 4 and #ADDON <= 8, #ADDON); eq(pop.shown, true, "you are one of them"); ns.SendRollEnd(0)
+-- From someone else: the leader may, others may not; bad messages are ignored
+local function from(who, m) EVENT("CHAT_MSG_ADDON", "GoodLoot", m, "RAID", who) end
+local start = "S;20;50;O;0;" .. LINK(106)
+from("Cline-Gloomhaunt", start); eq(pop.shown, false, "not the leader"); LEADER = 2
+from("Cline-Gloomhaunt", start); eq(pop.shown, true); eq(pop.offSpec, 50); from("Ada Vale", "C"); eq(pop.shown, true)
+WAIT(21); pop.scripts.OnUpdate(pop); eq(pop.shown, false, "times out")
+for _, m in ipairs({ "S;20;50;O;0;junk", "S;9999;50;O;0;" .. LINK(1), "S;20;7;O;0;" .. LINK(1), "N;Setback Dehaan,", "", "x" }) do from("Cline-Gloomhaunt", m) end
+from("Cline-Gloomhaunt", "C"); from("Cline-Gloomhaunt", "N;Setback Dehaan,"); eq(pop.shown, false)
+-- Turned off in the settings
+press(set.popup); eq(ns.db.popup, false); from("Cline-Gloomhaunt", start); eq(pop.shown, false)
+press(set.popup); from("Cline-Gloomhaunt", start); eq(pop.shown, true); press(pop.pass); LEADER = 1
+
+-- Gargul users: an open roll goes to the group with both buttons
+ns.items, ns.selected = {}, nil; open("garg1", { id = 106 }); TOGARGUL = {}; CLICK("Start roll")
+local m = TOGARGUL[1]; eq(#TOGARGUL, 1); eq(m.a, 10); eq(m.r, nil); eq(m.v, nil)
+eq(m.b.item, "item:106::::::::60"); eq(m.b.time, 22); eq(#m.b.SupportedRolls, 2)
+local ms, os = m.b.SupportedRolls[1], m.b.SupportedRolls[2]
+eq(ms[1], "MS"); eq(ms[2], 1); eq(ms[3], 100); eq(ms[5], false); eq(os[1], "OS"); eq(os[3], 99); eq(os[5], true); eq(#os, 6)
+CLICK("Close rolls"); eq(#TOGARGUL, 2); eq(TOGARGUL[2].a, 11, "closed early"); WAIT(2)
+TOGARGUL = {}; press(set.off50); CLICK("Roll again"); eq(TOGARGUL[1].b.SupportedRolls[2][3], 50); press(set.off99)
+WAIT(24); eq(ns.active, nil); eq(#TOGARGUL, 1, "no stop when the time ran out"); EVENT("LOOT_CLOSED")
+-- Reserves: only the players who may roll, by name
+open("garg2", { id = 100 }); TOGARGUL = {}; CLICK("Start roll"); eq(#TOGARGUL, 3)
+local to = {}; for _, x in ipairs(TOGARGUL) do to[x.r] = true; eq(#x.b.SupportedRolls, 1); eq(x.b.SupportedRolls[1][1], "SR") end
+eq(to["Ada Vale"] and to["Cline Gloomhaunt"] and to["Savage Randy"], true)
+CLICK("Close rolls"); eq(#TOGARGUL, 6); eq(TOGARGUL[6].a, 11); eq(TOGARGUL[6].r ~= nil, true); WAIT(2); EVENT("LOOT_CLOSED")
+-- Too many names: one message to everyone
+TOGARGUL = {}; ns.SendRollStart(ns.items[1], "R", ns.Roster()); eq(#TOGARGUL, 1); eq(TOGARGUL[1].r, nil); ns.SendRollEnd(9); eq(#TOGARGUL, 2)
+-- Your own Gargul is on: send it nothing, say so once, and still show your GoodLoot window
+GARGULON = true; TOGARGUL, ADDON = {}, {}; ns.items, ns.selected = {}, nil; open("garg3", { id = 106 }); clear(); CLICK("Start roll")
+eq(#TOGARGUL, 0); assert(printed("You have Gargul turned on too")); eq(ADDON[1]:sub(1, 12), "S;22;99;O;0;"); eq(pop.shown, true)
+CLICK("Close rolls"); WAIT(2); clear(); CLICK("Roll again"); assert(not printed("Gargul")); CLICK("Close rolls"); WAIT(2); EVENT("LOOT_CLOSED")
+-- You use both and someone else starts: Gargul's window is enough, unless theirs couldn't tell it
+LEADER = 2; from("Cline-Gloomhaunt", "S;20;50;O;1;" .. LINK(106)); eq(pop.shown, false); from("Cline-Gloomhaunt", start); eq(pop.shown, true)
+press(pop.pass); LEADER = 1; GARGULON = false
+
 -- Not master looter: stays out of the way
 METHOD = 3; local before = ns.items; open("trash", { id = 100 }); eq(ns.items, before)
 

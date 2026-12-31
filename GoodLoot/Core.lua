@@ -222,7 +222,7 @@ function ns.UnmatchedReserves()
 end
 
 -- +1s ------------------------------------------------------------------------
--- Reserve and main-spec wins this raid. Saved by name key, so they survive a reload.
+-- Main-spec wins this raid, and reserve wins unless that is turned off. Saved by name key, so they survive a reload.
 
 function ns.PlusOnes(key)
     local entry = ns.db.plus[key]
@@ -323,7 +323,10 @@ function ns.InitDB()
     GoodLootDB = GoodLootDB or {}
     local db = GoodLootDB
     db.seconds = db.seconds or 20
+    db.offSpec = db.offSpec or 99 -- off spec is /roll this
+    if db.reservePlus == nil then db.reservePlus = true end -- winning a reserve costs a +1
     if db.autoOpen == nil then db.autoOpen = true end
+    if db.popup == nil then db.popup = true end -- the roll window, see Popup.lua
     db.log = db.log or {}
     db.plus = db.plus or {}
     db.held = db.held or {}
@@ -349,6 +352,7 @@ local function help()
     print("  /gloot import - paste a GoodBot loot string")
     print("  /gloot [item link] - add an item from your bags to roll off")
     print("  /gloot bags - add everything in your bags that still has a trade timer")
+    print("  /gloot settings - roll timer, off-spec roll, +1 rules and the roll window")
     print("  /gloot time 20 - seconds to roll (5 to 120)")
     print("  /gloot auto - open the window when you loot as master looter, on or off")
     print("  /gloot de - choose who disenchants")
@@ -372,6 +376,8 @@ SlashCmdList.GOODLOOT = function(msg)
         ns.AddBagItems()
     elseif cmd == "import" then
         ns.UI.ShowImport()
+    elseif cmd == "settings" then
+        ns.UI.ShowSettings()
     elseif cmd == "time" then
         local seconds = tonumber(rest)
         if seconds and seconds >= 5 and seconds <= 120 then

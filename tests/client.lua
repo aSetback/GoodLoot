@@ -12,6 +12,7 @@ Enum = { CompressionMethod = { Deflate = 0, Zlib = 1 } }
 C_EncodingUtil = {
     DecodeBase64 = function(s) return py_b64(s) end,
     DecompressString = function(s, m) assert(m == 1, "must be zlib"); return py_inflate(s) end,
+    CompressString = function(s, m) assert(m == 0, "must be raw deflate"); return py_deflate(s) end,
     DeserializeJSON = function(s) return py_json(s) end,
 }
 GetTime = function() return NOW end
@@ -30,12 +31,30 @@ INGROUP, LEAD = true, true
 IsInGroup = function() return INGROUP end
 IsInRaid = function() return INGROUP end
 GetNumGroupMembers = function() return INGROUP and #RAID or 0 end
-UnitIsGroupLeader = function() return LEAD end
+LEADER = 1
+UnitIsGroupLeader = function(u) return LEAD and unit(u) == RAID[LEADER] end
 UnitIsGroupAssistant = function() return false end
 METHOD = 2
 C_PartyInfo = { GetLootMethod = function() return METHOD, 0, 1 end }
 C_ChatInfo = { SendChatMessage = function(m, c) assert(#m <= 255, "too long: " .. #m); table.insert(SENT, c .. ": " .. m) end,
-    InChatMessagingLockdown = function() return false end }
+    InChatMessagingLockdown = function() return false end,
+    RegisterAddonMessagePrefix = function() end,
+    -- The game echoes your own group messages back to you.
+    SendAddonMessage = function(p, m, c) assert(#m <= 255, "too long: " .. #m); assert(not m:find("%z"), "zero byte"); if p == "GargulComm2" then GARGUL(m) else table.insert(ADDON, m) end; EVENT("CHAT_MSG_ADDON", p, m, c, "Setback-Dehaan") end }
+ADDON, ROLLED = {}, {}
+-- Joins and decodes what Gargul users would receive.
+TOGARGUL, GARGULON = {}, false
+C_AddOns = { IsAddOnLoaded = function(name) return name == "Gargul" and GARGULON end }
+local spool
+function GARGUL(m)
+    local mark, rest = m:match("^([\1-\9])(.*)$")
+    if mark == "\1" then spool = rest; return
+    elseif mark == "\2" then spool = spool .. rest; return
+    elseif mark == "\3" then m = spool .. rest
+    elseif mark == "\4" then m = rest end
+    table.insert(TOGARGUL, py_gargul(m))
+end
+RandomRoll = function(low, high) table.insert(ROLLED, low .. "-" .. high) end
 
 function LINK(id) return ("|cnIQ4:|Hitem:%d::::::::60:::::|h[Item %d]|h|r"):format(id, id) end
 CORPSE = {}
@@ -114,7 +133,9 @@ local FRAMES = {}
 local METHODS = {}
 for m in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetBackdrop SetBackdropColor SetBackdropBorderColor SetJustifyH SetJustifyV
 SetWordWrap SetMovable SetClampedToScreen EnableMouse RegisterForDrag StartMoving StopMovingOrSizing SetFrameStrata SetScrollChild
-SetTexture SetDesaturated SetAlpha SetMultiLine SetAutoFocus SetMaxLetters SetFontObject SetFocus ClearFocus SetOwner SetHyperlink RegisterForClicks]]):gmatch("%S+") do
+SetTexture SetDesaturated SetAlpha SetMultiLine SetAutoFocus SetMaxLetters SetFontObject SetFocus ClearFocus SetOwner SetHyperlink RegisterForClicks
+SetHitRectInsets SetMinMaxValues SetValueStep SetObeyStepOnDrag
+SetTexCoord SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor]]):gmatch("%S+") do
     METHODS[m] = function() end
 end
 function METHODS:SetText(t) assert(t ~= nil, "nil text"); self.text = t end
@@ -126,6 +147,13 @@ function METHODS:IsShown() return self.shown end
 function METHODS:Enable() self.enabled = true end
 function METHODS:Disable() self.enabled = false end
 function METHODS:SetEnabled(v) assert(type(v) == "boolean", "SetEnabled needs a boolean"); self.enabled = v end
+function METHODS:SetChecked(v) assert(type(v) == "boolean"); self.checked = v end
+function METHODS:GetStringWidth() return 50 end
+function METHODS:SetValue(v, byUser)
+    if v == self.value then return end
+    self.value = v
+    if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v, byUser or false) end
+end
 function METHODS:SetScript(e, fn) self.scripts[e] = fn end
 function METHODS:RegisterEvent(e) self.events[e] = true end
 function METHODS:UnregisterEvent(e) self.events[e] = nil end

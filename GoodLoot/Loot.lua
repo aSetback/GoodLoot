@@ -260,7 +260,7 @@ local function kindFor(item, key, low, high)
             if r.key == key and r.present then return "SR" end
         end
         return "MS"
-    elseif low == 1 and high == 99 then
+    elseif low == 1 and high == item.offSpec then
         return "OS"
     end
     return "?"
@@ -304,23 +304,28 @@ end
 function ns.StartRoll(item)
     if ns.active or item.awardedTo then return end
     local seconds = ns.db.seconds
+    local mode, rollers = "O", nil
     local _, ties = ns.Leader(item)
     item.pick, item.picked, item.forDE = nil, nil, nil
     if item.state == "done" and ties then
         item.only, item.tieKind = {}, ties[1].kind
+        mode, rollers = "T", ties
         for _, row in ipairs(ties) do item.only[row.key] = true end
         announce(("Tie on %s:"):format(item.link), names(ties), ("Roll again with /roll (%d sec)"):format(seconds), "Tied:")
     else
         item.only, item.tieKind = nil, nil
         local reserves = ns.PresentReserves(item)
         if reserves[1] then
+            mode, rollers = "R", reserves
             announce(("Roll for %s: reserved by"):format(item.link), names(reserves),
                 ("Only they /roll (%d sec)"):format(seconds), "Reserved by:")
         else
-            ns.Say(("Roll for %s: /roll for main spec, /roll 99 for off spec (%d sec)"):format(item.link, seconds), true)
+            ns.Say(("Roll for %s: /roll for main spec, /roll %d for off spec (%d sec)"):format(item.link, ns.db.offSpec, seconds), true)
         end
     end
+    ns.SendRollStart(item, mode, rollers)
     item.rolls = {}
+    item.offSpec = ns.db.offSpec -- as announced, even if the setting changes during the roll
     item.state = "rolling"
     item.endsAt = GetTime() + seconds
     item.warned = seconds <= 8
@@ -357,6 +362,7 @@ function ns.EndRoll()
     local item = ns.active
     if not item or item.state ~= "rolling" then return end
     ns.Say(("Rolls closed on %s"):format(item.link), true)
+    ns.SendRollEnd(item.endsAt - GetTime())
     item.state = "closing"
     item.endsAt = GetTime() + GRACE
     ns.Refresh()
@@ -378,8 +384,9 @@ local function finish(item, row)
     item.awardedTo = row.name
     item.slot = nil
     local how = describe(row)
-    -- A reserve or a main-spec roll costs a +1; off spec, disenchants and hand-outs don't.
-    if row.kind == "MS" or row.kind == "SR" then
+    -- A main-spec roll costs a +1, and so does a reserve unless that is turned off in the
+    -- settings; off spec, disenchants and hand-outs don't.
+    if row.kind == "MS" or row.kind == "SR" and ns.db.reservePlus then
         how = ("%s, now +%d"):format(how, ns.AddPlusOne(row.key, row.name, 1))
     end
     table.insert(ns.db.log, { at = GetServerTime(), link = item.link, player = row.name, how = how })

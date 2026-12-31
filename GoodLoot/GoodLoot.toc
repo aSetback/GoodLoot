@@ -2,7 +2,7 @@
 ## Title: GoodLoot
 ## Notes: Lightweight master looting with GoodBot soft reserves: import, roll, award.
 ## Author: GoodBot
-## Version: 1.4.1
+## Version: 1.5.0
 ## SavedVariables: GoodLootDB
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## AddonCompartmentFunc: GoodLoot_OnCompartmentClick
@@ -11,3 +11,5 @@ Core.lua
 Loot.lua
 Bags.lua
 UI.lua
+Gargul.lua
+Popup.lua

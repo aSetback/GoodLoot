@@ -17,9 +17,13 @@ World of Warcraft\_forever_\Interface\AddOns\
 3. Loot a boss as master looter. The window opens with the items on the corpse.
 4. Start a roll, then award the winner, or use "Loot to self" to roll the item off later.
 
-Rolls: `/roll` is main spec and `/roll 99` is off spec. The first valid roll counts. If players in the raid reserved an item, only they can win it.
+Rolls: `/roll` is main spec and `/roll 99` is off spec. The first valid roll counts, and players have 20 seconds. If players in the raid reserved an item, only they can win it.
 
 +1s: winning a reserve or a main-spec roll adds a +1. Main-spec rolls go to the fewest +1s first, then the highest roll. Importing a different raid resets them.
+
+When a roll starts, everyone in the group who has GoodLoot gets a roll window like the game's own need/greed one: dice for main spec, coin for off spec, or pass. For reserved items and ties only the players who may roll see it. Players who use Gargul (9.x) instead get Gargul's own roll window, unless the master looter runs Gargul as well. If more than 5 players may roll on a reserved item, everyone with Gargul sees the window, but only the reservers can win. Everyone else rolls in chat as usual.
+
+The Settings button changes the roll timer (5 to 120 seconds), makes off spec `/roll 50` instead of `/roll 99`, and sets whether winning a reserve adds a +1. You can also turn off your own roll window there.
 
 Items won from your bags go into the trade window when you open a trade with the winner.
 
@@ -31,6 +35,7 @@ Items won from your bags go into the trade window when you open a trade with the
 | `/gloot import` | Paste a GoodBot loot string |
 | `/gloot [item link]` | Add an item from your bags |
 | `/gloot bags` | Add everything in your bags that still has a trade timer |
+| `/gloot settings` | Open the settings |
 | `/gloot time 20` | Seconds to roll (5 to 120) |
 | `/gloot auto` | Turn opening the window when you loot on or off |
 | `/gloot de` | Choose who disenchants |

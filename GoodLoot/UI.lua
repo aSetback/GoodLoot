@@ -9,7 +9,7 @@ local WIDTH, HEIGHT = 600, 400
 local LEFT_W = 236
 local ITEM_H, ROW_H = 38, 22
 
-local frame, importFrame
+local frame, importFrame, settingsFrame
 local itemRows, rollRows = {}, {}
 local confirmKey, confirmAt -- the award button needs a second click
 local selfItem, selfAt      -- so does looting a reserved item to yourself
@@ -51,7 +51,7 @@ local function scrollArea(parent, width)
     return scroll, child
 end
 
-local function movable(f, key)
+local function movable(f, key, defaultY)
     f:SetMovable(true)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
@@ -66,9 +66,10 @@ local function movable(f, key)
     if pos then
         f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
     else
-        f:SetPoint("CENTER")
+        f:SetPoint("CENTER", 0, defaultY or 0)
     end
 end
+UI.Movable = movable
 
 local function showLink(owner, link)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
@@ -474,9 +475,20 @@ local function refreshImport()
     importFrame.result:SetText(table.concat(lines, "\n"))
 end
 
+local function refreshSettings()
+    if not settingsFrame or not settingsFrame:IsShown() then return end
+    settingsFrame.time:SetText(("%d seconds"):format(ns.db.seconds))
+    settingsFrame.slider:SetValue(ns.db.seconds)
+    settingsFrame.off99:SetChecked(ns.db.offSpec == 99)
+    settingsFrame.off50:SetChecked(ns.db.offSpec == 50)
+    settingsFrame.reserve:SetChecked(ns.db.reservePlus)
+    settingsFrame.popup:SetChecked(ns.db.popup)
+end
+
 function ns.Refresh()
     if not ns.db then return end
     refreshImport()
+    refreshSettings()
     if not frame or not frame:IsShown() then return end
     refreshHeader()
     refreshItems()
@@ -508,7 +520,8 @@ local function buildFrame()
     local left, items = scrollArea(frame, LEFT_W - 30)
     left:SetPoint("TOPLEFT", 12, -42)
     left:SetPoint("BOTTOMLEFT", 12, 42)
-    button(frame, "Add items from bags", LEFT_W - 8, ns.AddBagItems):SetPoint("BOTTOMLEFT", 12, 12)
+    button(frame, "Add items from bags", 152, ns.AddBagItems):SetPoint("BOTTOMLEFT", 12, 12)
+    button(frame, "Settings", 72, function() UI.ShowSettings() end):SetPoint("BOTTOMLEFT", 168, 12)
     left:SetWidth(LEFT_W - 28)
     frame.items = items
     frame.empty = label(frame, "GameFontDisable", "CENTER")
@@ -612,6 +625,68 @@ local function buildImport()
     importFrame:Hide()
 end
 
+-- A checkbox or radio button with a label you can click too.
+local function check(template, size, text, x, y, onClick)
+    local c = CreateFrame("CheckButton", nil, settingsFrame, template)
+    c:SetSize(size, size)
+    c:SetPoint("TOPLEFT", x, y)
+    local t = label(settingsFrame, "GameFontHighlight")
+    t:SetPoint("LEFT", c, "RIGHT", 5, 0)
+    t:SetText(text)
+    c:SetHitRectInsets(0, -(t:GetStringWidth() + 5), 0, 0)
+    c:SetScript("OnClick", function()
+        onClick()
+        ns.Refresh()
+    end)
+    return c
+end
+
+local function buildSettings()
+    settingsFrame = panel(UIParent, 0.05, 0.05, 0.06, 0.98)
+    UI.settings = settingsFrame
+    settingsFrame:SetSize(340, 240)
+    settingsFrame:SetFrameStrata("DIALOG")
+    movable(settingsFrame, "settingsPosition")
+
+    local function text(font, x, y, s)
+        local t = label(settingsFrame, font)
+        t:SetPoint("TOPLEFT", x, y)
+        t:SetText(s)
+        return t
+    end
+    text("GameFontNormalLarge", 12, -12, "Settings")
+    local close = CreateFrame("Button", nil, settingsFrame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() settingsFrame:Hide() end)
+
+    text("GameFontNormal", 16, -46, "Time to roll")
+    settingsFrame.time = label(settingsFrame, "GameFontHighlight", "RIGHT")
+    settingsFrame.time:SetPoint("TOPRIGHT", -16, -46)
+    local slider = CreateFrame("Slider", nil, settingsFrame, "UISliderTemplate")
+    slider:SetSize(308, 17)
+    slider:SetPoint("TOPLEFT", 16, -66)
+    slider:SetMinMaxValues(5, 120)
+    slider:SetValueStep(1)
+    slider:SetObeyStepOnDrag(true)
+    slider:SetScript("OnValueChanged", function(_, value, byUser)
+        if not byUser then return end
+        ns.db.seconds = math.floor(value + 0.5)
+        ns.Refresh()
+    end)
+    settingsFrame.slider = slider
+
+    text("GameFontNormal", 16, -102, "Off-spec roll")
+    settingsFrame.off99 = check("UIRadioButtonTemplate", 16, "/roll 99", 16, -122, function() ns.db.offSpec = 99 end)
+    settingsFrame.off50 = check("UIRadioButtonTemplate", 16, "/roll 50", 116, -122, function() ns.db.offSpec = 50 end)
+
+    settingsFrame.reserve = check("UICheckButtonTemplate", 24, "Winning a soft reserve adds a +1", 12, -152,
+        function() ns.db.reservePlus = not ns.db.reservePlus end)
+    settingsFrame.popup = check("UICheckButtonTemplate", 24, "Show me a roll window when a roll starts", 12, -178,
+        function() ns.db.popup = not ns.db.popup end)
+    text("GameFontDisableSmall", 16, -214, "Timer and off-spec changes apply from the next roll.")
+    settingsFrame:Hide()
+end
+
 function UI.Show()
     if not frame then buildFrame() end
     frame:Show()
@@ -636,5 +711,11 @@ function UI.ShowImport()
     importFrame.error = nil
     importFrame:Show()
     importFrame.edit:SetFocus()
+    ns.Refresh()
+end
+
+function UI.ShowSettings()
+    if not settingsFrame then buildSettings() end
+    settingsFrame:Show()
     ns.Refresh()
 end
